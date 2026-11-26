@@ -1,6 +1,3 @@
-cd ~/workspace/study
-
-cat << 'EOF' > README.md
 # 🛠️ 개발자용 워크스테이션 구축 미션 (WSL + Docker + Git/GitHub)
 
 ## 1. 프로젝트 개요
@@ -72,6 +69,17 @@ administrator@DESKTOP-CGUE0Q6:~/workspace/study$ cp test_dir/sample.txt test_dir
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ mv test_dir/sample_copy.txt test_dir/renamed.txt
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ mv test_dir/renamed.txt test_dir/sub_dir/
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ rm -rf test_dir
+```
+
+### 5-2. 권한 실습 및 변경 전/후 비교
+* **검증 방법:** `chmod`로 파일(`755`) 및 디렉토리(`700`) 권한 변경 전후 `ls -ld` 및 직접 실행(`./run_test.sh`) 검증
+
+| 대상 | 구분 | 명령어 | 변경 전 권한 | 변경 후 권한 | 결과 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `run_test.sh` | 파일 | `chmod 755 run_test.sh` | `-rw-r--r--` (644) | `-rwxr-xr-x` (755) | `./run_test.sh` 실행 성공 (`hello world!`) |
+| `secret_dir` | 디렉토리 | `chmod 700 secret_dir` | `drwxr-xr-x` (755) | `drwx------` (700) | 소유자 외 접근 차단 완료 |
+
+```bash
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ ls -ld run_test.sh secret_dir
 -rw-r--r-- 1 administrator administrator   20 Nov 26 12:12 run_test.sh
 drwxr-xr-x 2 administrator administrator 4096 Nov 26 12:12 secret_dir
@@ -82,6 +90,11 @@ administrator@DESKTOP-CGUE0Q6:~/workspace/study$ ls -ld run_test.sh secret_dir
 drwx------ 2 administrator administrator 4096 Nov 26 12:12 secret_dir
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ ./run_test.sh
 hello world!
+```
+
+### 5-3. Docker 설치 점검 및 기본 운영 로그
+* **검증 방법:** `docker --version`, `images`, `ps -a`, `stats`로 엔진 상태 및 컨테이너 자원 확인
+```bash
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ docker --version
 Docker version 29.9.3, build 5457199
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ docker run -d --name test-nginx nginx:alpine
@@ -97,6 +110,15 @@ CONTAINER ID   NAME         CPU %     MEM USAGE / LIMIT     MEM %     NET I/O   
 7f141d635a24   test-nginx   0.00%     11.48MiB / 15.59GiB   0.07%     1.7kB / 126B   0B / 12.3kB   13
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ docker rm -f test-nginx
 test-nginx
+```
+
+### 5-4. 컨테이너 실행 실습 (`hello-world` & `ubuntu` 종료/유지 차이)
+* **검증 방법:** `hello-world` 실행 확인 및 `ubuntu` 대화형(`-it`) 종료(`Exited`)와 백그라운드(`-d` + `exec`) 유지(`Up`) 상태 비교
+* **관찰 결과:** 포그라운드 쉘(`bash`)이 메인 프로세스인 컨테이너는 `exit` 입력 시 컨테이너가 함께 종료(`Exited`)되지만, 백그라운드 데몬(`sleep infinity`)으로 실행된 컨테이너는 `docker exec`로 접속 후 `exit`로 빠져나와도 메인 프로세스가 살아있어 `Up` 상태가 유지됩니다.
+
+### 5-5. 커스텀 Dockerfile 제작 및 포트 매핑 접속 증거
+* **베이스 이미지 및 커스텀 목적:** 경량 웹 서버 이미지인 `nginx:alpine`을 기반으로 선택하고, `COPY work/ /usr/share/nginx/html/` 지시어를 통해 기본 페이지 대신 직접 작성한 정적 웹 페이지(`work/index.html`)를 서빙하도록 커스터마이징했습니다. ([Dockerfile 바로가기](./Dockerfile) / [웹 소스 바로가기](./work/index.html))
+```bash
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ docker build -t my-img .
 [+] Building 1.8s (7/7) FINISHED
  => [1/2] FROM docker.io/library/nginx:alpine
@@ -117,6 +139,13 @@ administrator@DESKTOP-CGUE0Q6:~/workspace/study$ curl http://localhost:8080
   <p>Costom NGINX Image built with Dockerfile</p>
 </body>
 </html>
+```
+* **브라우저 포트 매핑 접속 화면 (`http://localhost:8080`):**
+  ![포트 매핑 브라우저 접속 화면](./docs/images/port-mapping.png)
+
+### 5-6. 바인드 마운트 반영 & Docker 볼륨 영속성 검증
+* **검증 방법:** 호스트 디렉토리(`$(pwd)/work`) 바인드 마운트 후 파일 수정 즉시 반영 확인 및 `my-data-vol` 볼륨 생성 후 컨테이너 삭제 전/후 데이터 유지 검증
+```bash
 # 1) 바인드 마운트 실시간 반영 검증
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ docker run -d --name my-bind-server -p 8080:80 -v "$(pwd)/work":/usr/share/nginx/html my-img
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ sed -i 's/Costom NGINX Image built with Dockerfile/Updated via Bind Mount/g' work/index.html
@@ -144,6 +173,11 @@ administrator@DESKTOP-CGUE0Q6:~/workspace/study$ docker volume inspect my-data-v
         "Scope": "local"
     }
 ]
+```
+
+### 5-7. Git 설정 및 GitHub / VS Code 연동 증거
+* **검증 방법:** `git config --list` 및 `git remote -v`로 로컬 설정 및 원격 저장소(`arkjune/work.git`) 연결 확인
+```bash
 administrator@DESKTOP-CGUE0Q6:~/workspace/study$ git config --list | grep -E "user\.|init\.|core\."
 user.name=arkjune
 user.email=pjhdream96@gmail.com
